@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RFC 中文翻译</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <a href="/" class="logo"><span>RFC</span> 中文翻译</a>
+    </header>
+
+    <main class="home-main">
+        <h1>RFC 中文翻译</h1>
+        <p class="subtitle">输入 RFC 编号直接阅读，或搜索关键词查找相关 RFC</p>
+
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="输入 RFC 编号或关键词..."
+                   autofocus>
+            <button onclick="gotoRfc()">阅读</button>
+        </div>
+
+        <div class="search-results" id="searchResults"></div>
+
+        <div id="configWarning" class="config-warning" style="display:none">
+            请在 <code>.env</code> 中配置 SILICONFLOW_API_KEY，详见 <code>.env.example</code>
+        </div>
+    </main>
+
+    <script>
+        const searchInput = document.getElementById('searchInput');
+        const searchResults = document.getElementById('searchResults');
+
+        // Check config
+        fetch('/api/check-config')
+            .then(r => r.json())
+            .then(data => {
+                if (!data.configured) {
+                    document.getElementById('configWarning').style.display = 'block';
+                }
+            });
+
+        // Enter to jump
+        searchInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter') gotoRfc();
+        });
+
+        // Search as you type
+        let searchTimer;
+        searchInput.addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            const q = searchInput.value.trim();
+            if (q.length < 2) {
+                searchResults.innerHTML = '';
+                return;
+            }
+            searchTimer = setTimeout(() => doSearch(q), 300);
+        });
+
+        function gotoRfc() {
+            const val = searchInput.value.trim();
+            if (!val) return;
+
+            // If it looks like a number, go directly
+            if (/^\d+$/.test(val)) {
+                window.location.href = '/rfc/' + val;
+            } else {
+                doSearch(val);
+            }
+        }
+
+        function doSearch(q) {
+            fetch('/api/search?q=' + encodeURIComponent(q))
+                .then(r => r.json())
+                .then(data => {
+                    if (data.results.length === 0) {
+                        // If input is a number, redirect directly
+                        if (/^\d+$/.test(q)) {
+                            window.location.href = '/rfc/' + q;
+                            return;
+                        }
+                        searchResults.innerHTML = '<div class="search-hint">未找到匹配的 RFC</div>';
+                        return;
+                    }
+
+                    let html = '';
+                    for (const r of data.results) {
+                        html += '<div class="result-item" onclick="window.location.href=\'/rfc/' + r.num + '\'">';
+                        html += '<span class="rfc-num">RFC ' + r.num + '</span>';
+                        html += '<span class="rfc-title">' + escapeHtml(r.title) + '</span>';
+                        html += '</div>';
+                    }
+                    searchResults.innerHTML = html;
+                });
+        }
+
+        function escapeHtml(s) {
+            const div = document.createElement('div');
+            div.textContent = s;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RFC {{ num }} - RFC 中文翻译</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <a href="/" class="logo"><span>RFC</span> 中文翻译</a>
+        <span style="color:var(--text-secondary);font-size:14px" id="headerTitle">RFC {{ num }}</span>
+    </header>
+
+    <main class="reader-main">
+        <div id="metaArea" class="rfc-meta"></div>
+
+        <div id="loadingArea" class="loading">
+            <div class="spinner"></div>
+            <p>正在获取 RFC {{ num }}...</p>
+        </div>
+
+        <div id="errorArea" class="error-page" style="display:none">
+            <h2>RFC {{ num }} 未找到</h2>
+            <p>请检查编号是否正确</p>
+            <a href="/">返回首页</a>
+        </div>
+
+        <div id="readerArea" style="display:none">
+            <div class="reader-columns" id="columns"></div>
+        </div>
+    </main>
+
+    <script>
+        const num = {{ num }};
+        const metaArea = document.getElementById('metaArea');
+        const loadingArea = document.getElementById('loadingArea');
+        const errorArea = document.getElementById('errorArea');
+        const readerArea = document.getElementById('readerArea');
+        const columns = document.getElementById('columns');
+        const headerTitle = document.getElementById('headerTitle');
+
+        fetch('/api/rfc/' + num)
+            .then(r => {
+                if (!r.ok) throw new Error('Not found');
+                return r.json();
+            })
+            .then(data => {
+                loadingArea.style.display = 'none';
+                renderMeta(data.metadata);
+                renderContent(data.paragraphs, data.translations);
+                headerTitle.textContent = 'RFC ' + num + ' - ' + data.metadata.title;
+                document.title = 'RFC ' + num + ' - ' + data.metadata.title + ' - RFC 中文翻译';
+            })
+            .catch(err => {
+                loadingArea.style.display = 'none';
+                errorArea.style.display = 'block';
+            });
+
+        function renderMeta(meta) {
+            let html = '';
+            html += '<div><span class="meta-label">RFC</span>' + meta.num + '</div>';
+            if (meta.title) html += '<div><span class="meta-label">标题</span>' + escapeHtml(meta.title) + '</div>';
+            if (meta.status) html += '<div><span class="meta-label">状态</span>' + escapeHtml(meta.status) + '</div>';
+            if (meta.date) html += '<div><span class="meta-label">日期</span>' + escapeHtml(meta.date) + '</div>';
+            if (meta.authors && meta.authors.length) {
+                html += '<div><span class="meta-label">作者</span>' + escapeHtml(meta.authors.join('; ')) + '</div>';
+            }
+            metaArea.innerHTML = html;
+        }
+
+        function renderContent(paragraphs, translations) {
+            readerArea.style.display = 'block';
+
+            let html = '<div class="column-header-row">' +
+                       '<div class="header-en">English</div>' +
+                       '<div class="header-zh">中文翻译</div>' +
+                       '</div>';
+
+            const sections = groupSections(paragraphs, translations);
+
+            for (const section of sections) {
+                html += '<div class="para-pair heading-pair">' +
+                        '<div class="para-en heading-en">' + escapeHtml(section.headingEn) + '</div>' +
+                        '<div class="para-zh heading-zh">' + escapeHtml(section.headingZh) + '</div>' +
+                        '</div>';
+
+                html += '<div class="para-pair section-body-pair">' +
+                        '<div class="para-en section-body">' + section.english.map(escapeHtml).join('<br><br>') + '</div>' +
+                        '<div class="para-zh section-body">' + section.chinese.map(escapeHtml).join('<br><br>') + '</div>' +
+                        '</div>';
+            }
+
+            columns.innerHTML = html;
+        }
+
+        function groupSections(paragraphs, translations) {
+            const sections = [];
+            let current = {
+                headingEn: '',
+                headingZh: '',
+                english: [],
+                chinese: []
+            };
+
+            for (let i = 0; i < paragraphs.length; i++) {
+                const p = paragraphs[i];
+                const type = p.type || 'text';
+                const en = p.content;
+                const zh = translations[i] || '';
+
+                if (type === 'heading') {
+                    // Save previous section if it has content
+                    if (current.headingEn || current.english.length > 0) {
+                        sections.push(current);
+                    }
+                    current = {
+                        headingEn: en,
+                        headingZh: zh,
+                        english: [],
+                        chinese: []
+                    };
+                } else {
+                    current.english.push(en);
+                    current.chinese.push(zh);
+                }
+            }
+
+            // Save last section
+            if (current.headingEn || current.english.length > 0) {
+                sections.push(current);
+            }
+
+            return sections;
+        }
+
+        function escapeHtml(s) {
+            const div = document.createElement('div');
+            div.textContent = s;
+            return div.innerHTML;
+        }
+
+        function nl2br(s) {
+            return s.replace(/\n/g, '<br>');
+        }
+    </script>
+</body>
+</html>
