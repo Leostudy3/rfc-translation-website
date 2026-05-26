@@ -3,3 +3,9 @@ __pycache__/
 cache/rfc/
 cache/translation/
 *.pyc
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example
